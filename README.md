@@ -30,6 +30,31 @@ uv sync
 uv run python scripts/survey.py data/survey > data/survey_summary.json  # フィードと電文の概要を集計する
 ```
 
+### 警報・注意報を変換する
+
+警報の表と区域の形は分けて持ち、使う側で `area_code` で結合します（区域の形は重く、ほとんど変わらないため）。
+
+```bash
+# 予報区等GISデータの zip を GeoParquet にする（一度だけ）
+uv run jma-bosai-xml areas 20260226_AreaInformationCity_weather_GIS.zip -o areas_city.parquet
+
+# 電文（VPWS50、VPWW53〜61）を「区域 × 警報の種類」の表にする（複数の電文をまとめて渡せる）
+uv run jma-bosai-xml warnings 20261126223058_0_VPWS50_010000.xml -o warnings.parquet
+
+# 1通の電文を区域ごとに1行にまとめ、区域の形に付ける
+uv run jma-bosai-xml warnings-map 20261126223058_0_VPWS50_010000.xml \
+    --areas areas_city.parquet --level city -o warnings_city.parquet
+```
+
+| 階層（`--level`） | 予報区等GISデータ |
+|---|---|
+| `city` 市町村等 | 市町村等（気象警報等） |
+| `city_group` 市町村等をまとめた地域等 | 市町村等をまとめた地域 |
+| `primary` 一次細分区域等 | 一次細分区域等 |
+| `prefecture` 府県予報区等 | 府県予報区等 |
+
+警報の名前とコード、状態は電文のまま出します。`category`（特別警報・危険警報・警報・注意報）と `warning_level` は、名前から読み取って列を足したものです。どの出力ファイルにも、Parquet のメタデータ `jma_bosai_xml` に出典（気象庁）と元の電文・GISデータの名前を入れます。
+
 ## 出典と利用上の注意
 
 - 元データ: 気象庁「[気象庁防災情報XML](https://xml.kishou.go.jp/)」、「[予報区等GISデータ](https://www.data.jma.go.jp/developer/gis.html)」

@@ -12,7 +12,6 @@
 
 from __future__ import annotations
 
-import re
 import sys
 import zipfile
 from pathlib import Path
@@ -25,25 +24,9 @@ from jma_bosai_xml import warning
 # 予報区等GISデータは JGD2011 の緯度経度（配布ページに記載。.prj は付いていない）
 JGD2011 = "EPSG:6668"
 
-# 表示用の区分。電文の値は変えず、名前の語尾から読み取るだけ
-CATEGORY_ORDER = ["特別警報", "危険警報", "警報", "注意報"]
-
-
-def category(name: str | None) -> str | None:
-    if not isinstance(name, str):
-        return None
-    return next((c for c in CATEGORY_ORDER if name.endswith(c)), None)
-
-
-def level(name: str | None) -> int | None:
-    if not isinstance(name, str):
-        return None
-    m = re.match(r"レベル([０-９\d])", name)
-    return (
-        int(m.group(1).translate(str.maketrans("０１２３４５６７８９", "0123456789")))
-        if m
-        else None
-    )
+CATEGORY_ORDER = warning.CATEGORY_ORDER
+category = warning.category
+level = warning.warning_level
 
 
 def load_municipalities(zip_path: Path) -> gpd.GeoDataFrame:
