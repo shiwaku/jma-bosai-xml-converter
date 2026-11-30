@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 
@@ -27,6 +28,9 @@ LEVELS = {
 
 # 区域に「出ていない」ことを表す Status。これ以外は発表中とみなす
 INACTIVE_STATUS = {"解除", "発表警報・注意報はなし"}
+
+# 警報の名前の語尾から読み取る区分。強い順
+CATEGORY_ORDER = ["特別警報", "危険警報", "警報", "注意報"]
 
 
 @dataclass
@@ -110,5 +114,33 @@ def parse(xml: bytes) -> list[WarningRow]:
     return rows
 
 
+def category(kind_name: str | None) -> str | None:
+    """警報の名前の語尾から区分を読み取る（例: レベル４大雨危険警報 → 危険警報）。"""
+    if not isinstance(kind_name, str):
+        return None
+    return next((c for c in CATEGORY_ORDER if kind_name.endswith(c)), None)
+
+
+def warning_level(kind_name: str | None) -> int | None:
+    """警報の名前の先頭からレベルを読み取る（例: レベル４大雨危険警報 → 4）。"""
+    if not isinstance(kind_name, str):
+        return None
+    m = re.match(r"レベル([０-９0-9])", kind_name)
+    return (
+        int(m.group(1).translate(str.maketrans("０１２３４５６７８９", "0123456789")))
+        if m
+        else None
+    )
+
+
 def to_records(rows: list[WarningRow]) -> list[dict]:
-    return [{**asdict(r), "active": r.active} for r in rows]
+    """辞書のリストにする。名前から読み取った区分（category・warning_level）を足す。"""
+    return [
+        {
+            **asdict(r),
+            "active": r.active,
+            "category": category(r.kind_name),
+            "warning_level": warning_level(r.kind_name),
+        }
+        for r in rows
+    ]

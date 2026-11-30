@@ -1,6 +1,9 @@
 from pathlib import Path
 
-from jma_bosai_xml import warning
+import pandas as pd
+import pytest
+
+from jma_bosai_xml import tables, warning
 
 FIXTURE = Path(__file__).parent / "fixtures" / "20261126110334_0_VPWW58_130000.xml"
 
@@ -40,3 +43,41 @@ def test_lifted_warning_is_inactive_and_keeps_name():
     lifted = [r for r in rows() if r.status == "解除"]
     assert lifted
     assert all(not r.active and r.kind_name for r in lifted)
+
+
+def test_category_and_level_are_read_from_name():
+    assert warning.category("レベル４大雨危険警報") == "危険警報"
+    assert warning.category("大雨特別警報") == "特別警報"
+    assert warning.category("レベル３大雨警報") == "警報"
+    assert warning.category("雷注意報") == "注意報"
+    assert warning.category(None) is None
+    assert warning.warning_level("レベル４大雨危険警報") == 4
+    assert warning.warning_level("レベル3大雨警報") == 3
+    assert warning.warning_level("雷注意報") is None
+
+
+def frame():
+    return tables.warnings_frame(rows(), source=FIXTURE.name)
+
+
+def test_frame_keeps_telegram_values():
+    df = frame()
+    assert len(df) == len(rows())
+    assert (df.source == FIXTURE.name).all()
+    # 値は電文のまま。足すのは読み取った列だけ
+    assert list(df.kind_name.dropna()) == [r.kind_name for r in rows() if r.kind_name]
+    assert {"category", "warning_level", "active"} <= set(df.columns)
+
+
+def test_summary_has_one_row_per_area():
+    s = tables.summarize_warnings(frame(), "city")
+    assert len(s) == s.area_code.nunique() == 62
+    none = s[s.n_kinds == 0]
+    assert none.kinds.isna().all() and none.top_category.isna().all()
+
+
+def test_summary_rejects_same_area_from_two_telegrams():
+    df = frame()
+    other = df.assign(source="other.xml")
+    with pytest.raises(ValueError, match="複数の電文"):
+        tables.summarize_warnings(pd.concat([df, other]), "city")
